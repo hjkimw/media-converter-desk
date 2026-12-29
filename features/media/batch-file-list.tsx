@@ -219,7 +219,7 @@ export function BatchFileList({
               ) : (
                 <ChevronsDownUp aria-hidden="true" data-icon="inline-start" className="text-accent-cyan" />
               )}
-              {areAllGroupsCollapsed ? "전체 펼치기" : "전체 접기"}
+              {areAllGroupsCollapsed ? "그룹 펼치기" : "그룹 접기"}
             </Button>
           ) : null}
           <Button className="h-8 px-2 text-xs" size="sm" variant="ghost" onClick={() => onToggleAll(!allChecked)}>
@@ -696,7 +696,7 @@ function SubfolderSection({
 /**
  * 접힌 폴더와 접힌 방식. 목록에 없으면 펼쳐진 폴더입니다.
  * - `all`: 폴더 하나를 접은 상태. 안쪽 폴더까지 숨깁니다.
- * - `files`: 전체 접기 상태. 구조를 한눈에 보도록 안쪽 폴더 이름은 남깁니다.
+ * - `files`: 그룹 접기 상태. 구조를 한눈에 보도록 안쪽 폴더 이름은 남깁니다.
  */
 type CollapsedFolders = Map<string, "all" | "files">;
 

@@ -395,7 +395,7 @@ describe("BatchFileList", () => {
     expect(onReorder).not.toHaveBeenCalled();
   });
 
-  it("전체 접기·펼치기로 모든 그룹을 한 번에 여닫아야 한다", () => {
+  it("그룹 접기·펼치기로 모든 그룹을 한 번에 여닫아야 한다", () => {
     render(
       <BatchFileList
         checkedIds={new Set()}
@@ -428,7 +428,7 @@ describe("BatchFileList", () => {
     expect(screen.getByTestId("media-row-b")).toBeInTheDocument();
   });
 
-  it("그룹 하나를 따로 접어도 전체 접기 버튼은 남은 그룹을 마저 접어야 한다", () => {
+  it("그룹 하나를 따로 접어도 그룹 접기 버튼은 남은 그룹을 마저 접어야 한다", () => {
     render(
       <BatchFileList
         checkedIds={new Set()}
@@ -451,12 +451,12 @@ describe("BatchFileList", () => {
     expect(screen.queryByTestId("media-row-a")).not.toBeInTheDocument();
     expect(screen.getByTestId("media-row-b")).toBeInTheDocument();
 
-    // 일부만 접힌 상태에서는 여전히 "전체 접기"여야 한다.
+    // 일부만 접힌 상태에서는 여전히 "그룹 접기"여야 한다.
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
     expect(screen.queryByTestId("media-row-b")).not.toBeInTheDocument();
   });
 
-  it("그룹 머리글이 없으면 전체 접기 버튼도 없어야 한다", () => {
+  it("그룹 머리글이 없으면 그룹 접기 버튼도 없어야 한다", () => {
     render(
       <BatchFileList
         checkedIds={new Set()}
@@ -1185,7 +1185,7 @@ describe("BatchFileList - 하위 폴더 소제목", () => {
     expect(visibleRows()).toEqual([]);
   });
 
-  it("전체 접기를 누르면 파일만 숨기고 폴더 구조는 남겨야 한다", () => {
+  it("그룹 접기를 누르면 파일만 숨기고 폴더 구조는 남겨야 한다", () => {
     renderList(nestedItems);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
 
@@ -1193,7 +1193,7 @@ describe("BatchFileList - 하위 폴더 소제목", () => {
     expect(visibleRows()).toEqual([]);
   });
 
-  it("전체 접기 뒤 폴더 하나를 펼치면 그 폴더의 파일만 보여야 한다", () => {
+  it("그룹 접기 뒤 폴더 하나를 펼치면 그 폴더의 파일만 보여야 한다", () => {
     renderList(nestedItems);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
     fireEvent.click(screen.getByRole("button", { name: "Expand subfolder Trip/Day1" }));
@@ -1219,7 +1219,7 @@ describe("BatchFileList - 하위 폴더 소제목", () => {
     expect(onToggleChecked.mock.calls).toEqual([["b"]]);
   });
 
-  it("전체 접기 후 전체 펼치기를 하면 접어 둔 하위 폴더도 펼쳐야 한다", () => {
+  it("그룹 접기 후 그룹 펼치기를 하면 접어 둔 하위 폴더도 펼쳐야 한다", () => {
     renderList(nestedItems);
     fireEvent.click(screen.getByRole("button", { name: "Collapse subfolder Trip/Day1" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));

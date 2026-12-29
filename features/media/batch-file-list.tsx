@@ -90,21 +90,34 @@ export function BatchFileList({
   const isCheckedItemBusy = items.some(
     (item) => checkedIds.has(item.id) && (item.status === "pending" || item.status === "processing"),
   );
-  const groups = groupMediaByFolder(items).map((group) => ({
-    ...group,
-    subfolders: groupItemsBySubfolder(group.items),
-  }));
-  const folderKeys = groups.flatMap((group) => [
-    group.key,
-    ...group.subfolders.map(({ path }) => getFolderKey(group.key, path)),
-  ]);
+  const groups = groupMediaByFolder(items).map((group) => {
+    const subfolders = groupItemsBySubfolder(group.items);
+
+    return {
+      ...group,
+      subfolders,
+      folderKeys: [group.key, ...subfolders.map(({ path }) => getFolderKey(group.key, path))],
+    };
+  });
+  const folderKeys = groups.flatMap((group) => group.folderKeys);
   const shouldShowGroupHeaders = groups.length > 1 || groups.some((group) => group.isFolder);
   const areAllGroupsCollapsed = folderKeys.every((key) => collapsedFolders.has(key));
   const toggleAllGroups = () => {
     // 접을 때 키를 새로 만들어, 사라진 그룹의 잔여 키가 쌓이지 않게 합니다.
     setCollapsedFolders(new Map(areAllGroupsCollapsed ? [] : folderKeys.map((key) => [key, "files"])));
   };
-  const toggleCollapsed = (key: string) => {
+  /** 최상위 폴더는 그룹 접기와 똑같이, 안쪽 폴더를 접힌 채로 남기고 한꺼번에 여닫습니다. */
+  const toggleGroupCollapsed = (group: { key: string; folderKeys: string[] }) => {
+    setCollapsedFolders((current) => {
+      const next = new Map(current);
+      const isCollapsed = current.has(group.key);
+
+      group.folderKeys.forEach((key) => (isCollapsed ? next.delete(key) : next.set(key, "files")));
+
+      return next;
+    });
+  };
+  const toggleSubfolderCollapsed = (key: string) => {
     setCollapsedFolders((current) => {
       const next = new Map(current);
 
@@ -290,7 +303,7 @@ export function BatchFileList({
                         className="size-7 shrink-0"
                         size="icon"
                         variant="ghost"
-                        onClick={() => toggleCollapsed(group.key)}
+                        onClick={() => toggleGroupCollapsed(group)}
                       >
                         {collapsedFolders.has(group.key) ? (
                           <ChevronRight aria-hidden="true" className="size-4" />
@@ -326,7 +339,7 @@ export function BatchFileList({
                         className="size-7 shrink-0"
                         size="icon"
                         variant="ghost"
-                        onClick={() => toggleCollapsed(group.key)}
+                        onClick={() => toggleGroupCollapsed(group)}
                       >
                         {collapsedFolders.has(group.key) ? (
                           <ChevronRight aria-hidden="true" className="size-4" />
@@ -429,7 +442,7 @@ export function BatchFileList({
                   label={subfolder.path && `${group.label}/${subfolder.path}`}
                   sectionKey={subfolderKey}
                   onToggleChecked={onToggleChecked}
-                  onToggleCollapsed={() => toggleCollapsed(subfolderKey)}
+                  onToggleCollapsed={() => toggleSubfolderCollapsed(subfolderKey)}
                 >
                   {subfolder.items.map((item) => {
                     const relativePath = getFileRelativePath(item.file);
@@ -695,8 +708,8 @@ function SubfolderSection({
 
 /**
  * 접힌 폴더와 접힌 방식. 목록에 없으면 펼쳐진 폴더입니다.
- * - `all`: 폴더 하나를 접은 상태. 안쪽 폴더까지 숨깁니다.
- * - `files`: 그룹 접기 상태. 구조를 한눈에 보도록 안쪽 폴더 이름은 남깁니다.
+ * - `all`: 하위 폴더 하나를 접은 상태. 안쪽 폴더까지 숨깁니다.
+ * - `files`: 그룹 접기나 최상위 폴더 접기 상태. 구조를 한눈에 보도록 안쪽 폴더 이름은 남깁니다.
  */
 type CollapsedFolders = Map<string, "all" | "files">;
 

@@ -1177,12 +1177,23 @@ describe("BatchFileList - 하위 폴더 소제목", () => {
     expect(visibleRows()).toEqual(["cover", "a", "b"]);
   });
 
-  it("최상위 폴더를 접으면 하위 폴더까지 모두 숨겨야 한다", () => {
+  it("최상위 폴더를 접으면 하위 폴더도 접힌 채 이름은 남아야 한다", () => {
     renderList(nestedItems);
     fireEvent.click(screen.getByRole("button", { name: "Collapse folder Trip" }));
 
-    expect(visibleFolders()).toEqual([]);
+    expect(visibleFolders()).toEqual(["Trip/Day1", "Trip/Day2", "Trip/Day2/Night"]);
+    expect(screen.getAllByRole("button", { name: /^Expand subfolder/ })).toHaveLength(3);
     expect(visibleRows()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand folder Trip" }));
+    expect(visibleRows()).toEqual(["cover", "a", "b", "c"]);
+  });
+
+  it("최상위 폴더를 접어도 다른 그룹은 그대로 두어야 한다", () => {
+    renderList([...nestedItems, createItem("other", "other.png", 0, false, "Work/Sub/other.png")]);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse folder Trip" }));
+
+    expect(visibleRows()).toEqual(["other"]);
   });
 
   it("그룹 접기를 누르면 파일만 숨기고 폴더 구조는 남겨야 한다", () => {
@@ -1198,9 +1209,6 @@ describe("BatchFileList - 하위 폴더 소제목", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
     fireEvent.click(screen.getByRole("button", { name: "Expand subfolder Trip/Day1" }));
     expect(visibleRows()).toEqual(["a", "b"]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Expand folder Trip" }));
-    expect(visibleRows()).toEqual(["cover", "a", "b"]);
   });
 
   it("소제목 체크박스를 누르면 안쪽 폴더의 파일까지 체크해야 한다", () => {

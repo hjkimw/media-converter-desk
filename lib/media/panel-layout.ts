@@ -1,5 +1,5 @@
 export const MIN_LEFT_PANEL_WIDTH = 440;
-export const DEFAULT_LEFT_PANEL_WIDTH = 440;
+export const DEFAULT_LEFT_PANEL_WIDTH = 520;
 export const MAX_LEFT_PANEL_WIDTH = 640;
 export const LEFT_PANEL_WIDTH_STORAGE_KEY = "media-convert-left-panel-width";
 export const INSPECTOR_OPEN_STORAGE_KEY = "media-convert-inspector-open";
@@ -13,9 +13,10 @@ export function clampLeftPanelWidth(width?: number) {
 }
 
 export function readStoredLeftPanelWidth(storage: Storage) {
-  const value = Number(storage.getItem(LEFT_PANEL_WIDTH_STORAGE_KEY));
+  const value = storage.getItem(LEFT_PANEL_WIDTH_STORAGE_KEY);
 
-  return clampLeftPanelWidth(value);
+  // Number(null)은 0이라 그대로 넘기면 기본 폭이 아니라 최솟값이 됩니다.
+  return clampLeftPanelWidth(value === null ? undefined : Number(value));
 }
 
 export function writeStoredLeftPanelWidth(storage: Storage, width: number) {

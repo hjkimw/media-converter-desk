@@ -9,4 +9,3 @@ coverage/
 .playwright-cli/
 output/
 .claude
-AGENTS.md

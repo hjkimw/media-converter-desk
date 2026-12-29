@@ -103,7 +103,7 @@ export function MediaWorkspace() {
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const [leftPanelWidth, setLeftPanelWidth] = useState(DEFAULT_LEFT_PANEL_WIDTH);
   const [isInspectorOpen, setInspectorOpen] = useState(false);
-  const [isClearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [isRemoveCheckedConfirmOpen, setRemoveCheckedConfirmOpen] = useState(false);
   const [folderKeyPendingRemoval, setFolderKeyPendingRemoval] = useState<string>();
   const [isGuideOpen, setGuideOpen] = useState(false);
   const items = useMediaStore((state) => state.items);
@@ -431,12 +431,11 @@ export function MediaWorkspace() {
     setFolderKeyPendingRemoval(undefined);
   }, [folderKeyPendingRemoval, items, removeItem]);
 
-  const clearSourceMedia = useCallback(() => {
-    clearItems();
-    setCheckedIds(new Set());
-    setUploadErrors([]);
-    setClearConfirmOpen(false);
-  }, [clearItems]);
+  const removeCheckedItems = useCallback(() => {
+    checkedItems.forEach((item) => removeItem(item.id));
+    setUploadErrors((current) => current.filter((error) => !checkedIds.has(error.id)));
+    setRemoveCheckedConfirmOpen(false);
+  }, [checkedIds, checkedItems, removeItem]);
 
   const applyTemplateToCheckedResults = useCallback(() => {
     renameResults([...checkedIds]);
@@ -594,7 +593,7 @@ export function MediaWorkspace() {
                 onReorder={reorderItems}
                 onSelect={selectItem}
                 onToggleAll={toggleAllChecked}
-                onClearAll={() => setClearConfirmOpen(true)}
+                onRemoveChecked={() => setRemoveCheckedConfirmOpen(true)}
                 onToggleChecked={toggleCheckedItem}
               />
             </section>
@@ -673,13 +672,13 @@ export function MediaWorkspace() {
       </div>
 
       <ConfirmDialog
-        confirmLabel="전체 삭제"
-        description={`큐에 있는 ${items.length}개 항목과 변환 결과가 모두 사라집니다. 이 동작은 되돌릴 수 없습니다.`}
+        confirmLabel={`${checkedItems.length}개 삭제`}
+        description={`체크한 ${checkedItems.length}개 항목과 변환 결과가 사라집니다. 이 동작은 되돌릴 수 없습니다.`}
         destructive
-        open={isClearConfirmOpen}
-        title="소스 큐를 전체 삭제할까요?"
-        onCancel={() => setClearConfirmOpen(false)}
-        onConfirm={clearSourceMedia}
+        open={isRemoveCheckedConfirmOpen}
+        title="선택한 항목을 삭제할까요?"
+        onCancel={() => setRemoveCheckedConfirmOpen(false)}
+        onConfirm={removeCheckedItems}
       />
 
       <OnboardingGuide open={isGuideOpen} onClose={() => setGuideOpen(false)} />

@@ -16,7 +16,7 @@ npm run build                                  # webpack, not Turbopack
 
 There is no lint script or ESLint config.
 
-Run `features/media/media-workspace.test.tsx` as a whole file. Its `URL` stubs are installed only by the first `describe`, so later tests fail when isolated with `-t`.
+Run `features/media/media-workspace.test.tsx` as a whole file. Some of its tests rely on `URL` stubs installed by the first `describe`, so they fail when isolated with `-t`.
 
 ## Data flow
 

@@ -196,7 +196,7 @@ describe("MediaWorkspace", () => {
     expect(getFileRelativePath(secondItem.file)).toBe("Holiday/b.png");
   });
 
-  it("uses folder group deletion and can clear the whole source queue", () => {
+  it("uses folder group deletion and keeps items outside the group", () => {
     useMediaStore.setState({
       items: [
         createItem({ id: "folder-a", name: "a.png", relativePath: "Trip/a.png" }),
@@ -216,11 +216,6 @@ describe("MediaWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "그룹 삭제" }));
     expect(useMediaStore.getState().items.map((item) => item.id)).toEqual(["loose"]);
-
-    // 전체 삭제는 확인 다이얼로그를 거칩니다.
-    fireEvent.click(screen.getByRole("button", { name: "Clear all source media" }));
-    fireEvent.click(screen.getByRole("button", { name: "전체 삭제" }));
-    expect(useMediaStore.getState().items).toHaveLength(0);
   });
 
   it("그룹 삭제 확인창에서 취소하면 항목이 남아 있어야 한다", () => {
@@ -427,58 +422,67 @@ describe("MediaWorkspace - 미지원 파일 집계", () => {
   });
 });
 
-describe("MediaWorkspace - 전체 삭제 확인", () => {
-  function seedItem() {
+describe("MediaWorkspace - 선택 삭제", () => {
+  beforeEach(() => {
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     useMediaStore.setState({
-      items: [
-        {
-          id: "a",
-          file: new File(["x"], "photo.png", { type: "image/png" }),
-          type: "image",
-          name: "photo.png",
-          size: 10,
-          mimeType: "image/png",
-          objectUrl: "blob:a",
-          metadata: { width: 10, height: 10, format: "PNG" },
-          status: "idle",
-          progress: 0,
-          warnings: [],
-        },
-      ] as UploadedMedia[],
+      items: ["a", "b", "c"].map((id) => createItem({ id, name: `${id}.png` })),
       selectedId: "a",
     });
+  });
+
+  function requestRemoval(...names: string[]) {
+    names.forEach((name) => fireEvent.click(screen.getByRole("checkbox", { name: `Select ${name}` })));
+    fireEvent.click(screen.getByRole("button", { name: "선택 삭제" }));
   }
 
-  it("전체 삭제를 누르면 바로 지우지 않고 확인을 물어야 한다", () => {
-    seedItem();
+  it("확인하면 체크된 항목만 삭제해야 한다", () => {
     render(<MediaWorkspace />);
+    requestRemoval("a.png", "c.png");
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear all source media" }));
+    expect(useMediaStore.getState().items).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "2개 삭제" }));
 
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(useMediaStore.getState().items).toHaveLength(1);
-  });
-
-  it("확인을 누르면 큐를 비워야 한다", () => {
-    seedItem();
-    render(<MediaWorkspace />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear all source media" }));
-    fireEvent.click(screen.getByRole("button", { name: "전체 삭제" }));
-
-    expect(useMediaStore.getState().items).toHaveLength(0);
+    expect(useMediaStore.getState().items.map((item) => item.id)).toEqual(["b"]);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "선택 삭제" })).toBeDisabled();
   });
 
-  it("취소하면 큐를 유지해야 한다", () => {
-    seedItem();
+  it("취소하면 항목과 체크 상태를 유지해야 한다", () => {
     render(<MediaWorkspace />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear all source media" }));
+    requestRemoval("a.png");
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
 
-    expect(useMediaStore.getState().items).toHaveLength(1);
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(useMediaStore.getState().items).toHaveLength(3);
+    expect(screen.getByRole("checkbox", { name: "Select a.png" })).toBeChecked();
+  });
+
+  it("전체 선택 후 선택 삭제하면 큐를 비워야 한다", () => {
+    render(<MediaWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: "전체 선택" }));
+    requestRemoval();
+    fireEvent.click(screen.getByRole("button", { name: "3개 삭제" }));
+
+    expect(useMediaStore.getState().items).toHaveLength(0);
+  });
+
+  it("툴바에 전체 삭제가 없어야 한다", () => {
+    render(<MediaWorkspace />);
+
+    expect(screen.queryByText("전체 삭제")).not.toBeInTheDocument();
+  });
+
+  it("미지원 파일을 삭제하면 업로드 오류 안내도 사라져야 한다", async () => {
+    render(<MediaWorkspace />);
+    fireEvent.change(screen.getByLabelText("Upload image or video files"), {
+      target: { files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] },
+    });
+    await screen.findByRole("button", { name: "Scroll to unsupported file notes.pdf" });
+
+    requestRemoval("notes.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "1개 삭제" }));
+
+    expect(screen.queryByRole("button", { name: "Scroll to unsupported file notes.pdf" })).not.toBeInTheDocument();
   });
 });
 

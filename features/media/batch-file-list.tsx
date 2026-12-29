@@ -33,8 +33,8 @@ type BatchFileListProps = {
   onSelect: (id: string) => void;
   onToggleChecked: (id: string) => void;
   onToggleAll: (checked: boolean) => void;
-  /** 소스 큐 전체 비우기. 선택 액션 옆에 함께 놓습니다. */
-  onClearAll?: () => void;
+  /** 체크된 항목 일괄 삭제. 선택 액션 옆에 함께 놓습니다. */
+  onRemoveChecked?: () => void;
   onReorder: (sourceId: string, targetId: string, placement?: ReorderPlacement) => void;
   onReorderGroup?: (sourceGroupKey: string, targetGroupKey: string, placement?: ReorderPlacement) => void;
   onRename?: (id: string, name: string) => void;
@@ -51,7 +51,7 @@ export function BatchFileList({
   onSelect,
   onToggleChecked,
   onToggleAll,
-  onClearAll,
+  onRemoveChecked,
   onReorder,
   onReorderGroup,
   onRename,
@@ -81,6 +81,9 @@ export function BatchFileList({
 
   const selectedVisibleCount = items.filter((item) => checkedIds.has(item.id)).length;
   const allChecked = items.length > 0 && selectedVisibleCount === items.length;
+  const isCheckedItemBusy = items.some(
+    (item) => checkedIds.has(item.id) && (item.status === "pending" || item.status === "processing"),
+  );
   const groups = groupMediaByFolder(items);
   const shouldShowGroupHeaders = groups.length > 1 || groups.some((group) => group.isFolder);
   const areAllGroupsCollapsed = groups.length > 0 && groups.every((group) => collapsedGroupKeys.has(group.key));
@@ -203,16 +206,16 @@ export function BatchFileList({
             )}
             {allChecked ? "전체 해제" : "전체 선택"}
           </Button>
-          {onClearAll ? (
+          {onRemoveChecked ? (
             <Button
-              aria-label="Clear all source media"
               className="h-8 px-2 text-xs hover:text-destructive"
+              disabled={selectedVisibleCount === 0 || isCheckedItemBusy}
               size="sm"
               variant="ghost"
-              onClick={onClearAll}
+              onClick={onRemoveChecked}
             >
               <Trash2 aria-hidden="true" data-icon="inline-start" className="text-destructive" />
-              전체 삭제
+              선택 삭제
             </Button>
           ) : null}
         </div>

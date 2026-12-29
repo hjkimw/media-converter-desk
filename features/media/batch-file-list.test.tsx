@@ -1028,17 +1028,17 @@ function createItem(
 }
 
 describe("BatchFileList - 선택·삭제 액션 배치", () => {
-  it("전체 선택 버튼에 아이콘이 있고 전체 삭제가 그 오른쪽에 와야 한다", () => {
-    const onClearAll = vi.fn();
+  function renderCheckedToolbar(items: UploadedMedia[], checkedIds: string[]) {
+    const onRemoveChecked = vi.fn();
 
     render(
       <BatchFileList
-        items={[createItem("a", "a.png")]}
-        checkedIds={new Set()}
+        items={items}
+        checkedIds={new Set(checkedIds)}
         onSelect={vi.fn()}
         onToggleChecked={vi.fn()}
         onToggleAll={vi.fn()}
-        onClearAll={onClearAll}
+        onRemoveChecked={onRemoveChecked}
         onReorder={vi.fn()}
         onDownload={vi.fn()}
         onRemove={vi.fn()}
@@ -1046,15 +1046,39 @@ describe("BatchFileList - 선택·삭제 액션 배치", () => {
       />,
     );
 
+    return { onRemoveChecked, removeChecked: screen.getByRole("button", { name: "선택 삭제" }) };
+  }
+
+  it("체크된 항목이 있을 때 선택 삭제를 누를 수 있어야 한다", () => {
+    const { onRemoveChecked, removeChecked } = renderCheckedToolbar([createItem("a", "a.png"), createItem("b", "b.png")], ["a"]);
+
+    fireEvent.click(removeChecked);
+
+    expect(onRemoveChecked).toHaveBeenCalledOnce();
+  });
+
+  it("전체 선택 버튼에 아이콘이 있고 선택 삭제가 그 오른쪽에 와야 한다", () => {
+    const { removeChecked } = renderCheckedToolbar([createItem("a", "a.png")], []);
     const selectAll = screen.getByRole("button", { name: "전체 선택" });
-    const clearAll = screen.getByRole("button", { name: "Clear all source media" });
 
     expect(selectAll.querySelector("svg")).toBeInTheDocument();
-    // 문서 순서상 전체 삭제가 전체 선택 뒤에 와야 합니다.
-    expect(selectAll.compareDocumentPosition(clearAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 문서 순서상 선택 삭제가 전체 선택 뒤에 와야 합니다.
+    expect(selectAll.compareDocumentPosition(removeChecked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
-    fireEvent.click(clearAll);
-    expect(onClearAll).toHaveBeenCalledOnce();
+  it("체크된 항목이 없을 때 선택 삭제를 비활성화해야 한다", () => {
+    const { removeChecked } = renderCheckedToolbar([createItem("a", "a.png")], []);
+
+    expect(removeChecked).toBeDisabled();
+  });
+
+  it.each(["pending", "processing"] as const)("체크된 항목이 %s 상태일 때 선택 삭제를 비활성화해야 한다", (status) => {
+    const { removeChecked } = renderCheckedToolbar(
+      [{ ...createItem("a", "a.png"), status }, createItem("b", "b.png")],
+      ["a", "b"],
+    );
+
+    expect(removeChecked).toBeDisabled();
   });
 
   it("항목이 없으면 선택·삭제 툴바를 그리지 않아야 한다", () => {
@@ -1065,7 +1089,7 @@ describe("BatchFileList - 선택·삭제 액션 배치", () => {
         onSelect={vi.fn()}
         onToggleChecked={vi.fn()}
         onToggleAll={vi.fn()}
-        onClearAll={vi.fn()}
+        onRemoveChecked={vi.fn()}
         onReorder={vi.fn()}
         onDownload={vi.fn()}
         onRemove={vi.fn()}
@@ -1073,7 +1097,7 @@ describe("BatchFileList - 선택·삭제 액션 배치", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Clear all source media" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "선택 삭제" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "전체 선택" })).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import {
   Check,
   CheckCheck,
@@ -21,7 +21,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { getFileRelativePath } from "@/lib/media/archive";
-import { groupMediaByFolder, type MediaFolderGroup } from "@/lib/media/folders";
+import {
+  getMediaFolderKey,
+  getMediaSubfolderPath,
+  groupItemsBySubfolder,
+  groupMediaByFolder,
+  type MediaFolderGroup,
+} from "@/lib/media/folders";
 import { formatBytes } from "@/lib/media/format";
 import type { ReorderPlacement } from "@/lib/media/reorder";
 import { cn } from "@/lib/utils";
@@ -65,7 +71,7 @@ export function BatchFileList({
   const [itemDropTarget, setItemDropTarget] = useState<DropTarget>();
   const [groupDropTarget, setGroupDropTarget] = useState<DropTarget>();
   const listRef = useRef<HTMLDivElement>(null);
-  const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<Set<string>>(() => new Set());
+  const [collapsedFolders, setCollapsedFolders] = useState<CollapsedFolders>(() => new Map());
   const [editingId, setEditingId] = useState<string>();
   const [editingName, setEditingName] = useState("");
   const [editingFolderKey, setEditingFolderKey] = useState<string>();
@@ -84,12 +90,30 @@ export function BatchFileList({
   const isCheckedItemBusy = items.some(
     (item) => checkedIds.has(item.id) && (item.status === "pending" || item.status === "processing"),
   );
-  const groups = groupMediaByFolder(items);
+  const groups = groupMediaByFolder(items).map((group) => ({
+    ...group,
+    subfolders: groupItemsBySubfolder(group.items),
+  }));
+  const folderKeys = groups.flatMap((group) => [
+    group.key,
+    ...group.subfolders.map(({ path }) => getFolderKey(group.key, path)),
+  ]);
   const shouldShowGroupHeaders = groups.length > 1 || groups.some((group) => group.isFolder);
-  const areAllGroupsCollapsed = groups.length > 0 && groups.every((group) => collapsedGroupKeys.has(group.key));
+  const areAllGroupsCollapsed = folderKeys.every((key) => collapsedFolders.has(key));
   const toggleAllGroups = () => {
     // 접을 때 키를 새로 만들어, 사라진 그룹의 잔여 키가 쌓이지 않게 합니다.
-    setCollapsedGroupKeys(areAllGroupsCollapsed ? new Set() : new Set(groups.map((group) => group.key)));
+    setCollapsedFolders(new Map(areAllGroupsCollapsed ? [] : folderKeys.map((key) => [key, "files"])));
+  };
+  const toggleCollapsed = (key: string) => {
+    setCollapsedFolders((current) => {
+      const next = new Map(current);
+
+      if (!next.delete(key)) {
+        next.set(key, "all");
+      }
+
+      return next;
+    });
   };
   const startRename = (item: UploadedMedia) => {
     setEditingId(item.id);
@@ -141,7 +165,7 @@ export function BatchFileList({
 
     // 유효한 자리일 때만 갱신합니다. 자기 행 위를 지날 때 지워버리면
     // 자동 스크롤로 목록이 밀리는 순간 목표를 잃어 아무 데도 못 놓습니다.
-    if (target && target.key !== sourceId) {
+    if (target && target.key !== sourceId && !isInOtherSubfolder(items, sourceId, target.key)) {
       setItemDropTarget(target);
     }
   };
@@ -261,26 +285,14 @@ export function BatchFileList({
                         onDragCancel={cancelGroupDrag}
                       />
                       <Button
-                        aria-expanded={!collapsedGroupKeys.has(group.key)}
-                        aria-label={`${collapsedGroupKeys.has(group.key) ? "Expand" : "Collapse"} folder ${group.label}`}
+                        aria-expanded={!collapsedFolders.has(group.key)}
+                        aria-label={`${collapsedFolders.has(group.key) ? "Expand" : "Collapse"} folder ${group.label}`}
                         className="size-7 shrink-0"
                         size="icon"
                         variant="ghost"
-                        onClick={() => {
-                          setCollapsedGroupKeys((current) => {
-                            const next = new Set(current);
-
-                            if (next.has(group.key)) {
-                              next.delete(group.key);
-                            } else {
-                              next.add(group.key);
-                            }
-
-                            return next;
-                          });
-                        }}
+                        onClick={() => toggleCollapsed(group.key)}
                       >
-                        {collapsedGroupKeys.has(group.key) ? (
+                        {collapsedFolders.has(group.key) ? (
                           <ChevronRight aria-hidden="true" className="size-4" />
                         ) : (
                           <ChevronDown aria-hidden="true" className="size-4" />
@@ -309,26 +321,14 @@ export function BatchFileList({
                         onDragCancel={cancelGroupDrag}
                       />
                       <Button
-                        aria-expanded={!collapsedGroupKeys.has(group.key)}
-                        aria-label={`${collapsedGroupKeys.has(group.key) ? "Expand" : "Collapse"} group ${group.label}`}
+                        aria-expanded={!collapsedFolders.has(group.key)}
+                        aria-label={`${collapsedFolders.has(group.key) ? "Expand" : "Collapse"} group ${group.label}`}
                         className="size-7 shrink-0"
                         size="icon"
                         variant="ghost"
-                        onClick={() => {
-                          setCollapsedGroupKeys((current) => {
-                            const next = new Set(current);
-
-                            if (next.has(group.key)) {
-                              next.delete(group.key);
-                            } else {
-                              next.add(group.key);
-                            }
-
-                            return next;
-                          });
-                        }}
+                        onClick={() => toggleCollapsed(group.key)}
                       >
-                        {collapsedGroupKeys.has(group.key) ? (
+                        {collapsedFolders.has(group.key) ? (
                           <ChevronRight aria-hidden="true" className="size-4" />
                         ) : (
                           <ChevronDown aria-hidden="true" className="size-4" />
@@ -413,180 +413,314 @@ export function BatchFileList({
                 ) : null}
               </div>
             ) : null}
-            {collapsedGroupKeys.has(group.key)
-              ? null
-              : group.items.map((item) => {
-                  const relativePath = getFileRelativePath(item.file);
-                  const isChecked = checkedIds.has(item.id);
-                  const isBusy = item.status === "pending" || item.status === "processing";
-                  const canDownload = Boolean(item.result) && !isBusy;
+            {group.subfolders.map((subfolder) => {
+              const subfolderKey = getFolderKey(group.key, subfolder.path);
 
-                  return (
-                    <div
-                      id={`media-row-${item.id}`}
-                      key={item.id}
-                      data-media-row-id={item.id}
-                      data-testid={`media-row-${item.id}`}
-                      role="listitem"
-                      tabIndex={0}
-                      onClick={() => onSelect(item.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          onSelect(item.id);
-                        }
-                      }}
-                      onPointerUp={cancelItemDrag}
-                      onPointerCancel={cancelItemDrag}
-                      className={cn(
-                        // 체크박스·핸들·액션을 행 세로 가운데에 맞춥니다. mt-* 로 눈대중 보정하던 것을 대체합니다.
-                        "group relative grid w-full cursor-pointer grid-cols-[28px_24px_minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background p-2 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/30 hover:bg-secondary/60 active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selectedId === item.id && "border-primary bg-secondary",
-                        draggingId === item.id && "border-primary bg-primary/10",
-                        getDropIndicatorClass(itemDropTarget, item.id),
-                        item.error?.code === "unsupported_file_type" && "border-destructive bg-destructive/5",
-                      )}
-                    >
-                      <input
-                        aria-label={`Select ${item.name}`}
-                        checked={isChecked}
-                        className="size-4 cursor-pointer justify-self-center rounded-sm border border-input accent-primary"
-                        type="checkbox"
-                        onChange={() => onToggleChecked(item.id)}
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      />
-                      <button
-                        aria-label={`Reorder ${item.name}`}
-                        className={cn(DRAG_HANDLE_HIT_AREA, "size-6 hover:bg-secondary")}
-                        type="button"
-                        onPointerDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setDraggingId(item.id);
-                          event.currentTarget.setPointerCapture?.(event.pointerId);
-                        }}
-                        onPointerMove={(event) => {
-                          if (draggingId === item.id) {
-                            handleItemDragMove(event, item.id);
+              if (isInsideCollapsedFolder(collapsedFolders, group.key, subfolder.path)) {
+                return null;
+              }
+
+              return (
+                <SubfolderSection
+                  key={subfolderKey}
+                  checkedIds={checkedIds}
+                  isCollapsed={collapsedFolders.has(subfolderKey)}
+                  items={subfolder.allItems}
+                  label={subfolder.path && `${group.label}/${subfolder.path}`}
+                  sectionKey={subfolderKey}
+                  onToggleChecked={onToggleChecked}
+                  onToggleCollapsed={() => toggleCollapsed(subfolderKey)}
+                >
+                  {subfolder.items.map((item) => {
+                    const relativePath = getFileRelativePath(item.file);
+                    const isChecked = checkedIds.has(item.id);
+                    const isBusy = item.status === "pending" || item.status === "processing";
+                    const canDownload = Boolean(item.result) && !isBusy;
+
+                    return (
+                      <div
+                        id={`media-row-${item.id}`}
+                        key={item.id}
+                        data-media-row-id={item.id}
+                        data-testid={`media-row-${item.id}`}
+                        role="listitem"
+                        tabIndex={0}
+                        onClick={() => onSelect(item.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onSelect(item.id);
                           }
                         }}
-                        onPointerUp={(event) => {
-                          event.stopPropagation();
-                          commitItemDrag(item.id);
-                        }}
+                        onPointerUp={cancelItemDrag}
                         onPointerCancel={cancelItemDrag}
-                        onLostPointerCapture={cancelItemDrag}
+                        className={cn(
+                          // 체크박스·핸들·액션을 행 세로 가운데에 맞춥니다. mt-* 로 눈대중 보정하던 것을 대체합니다.
+                          "group relative grid w-full cursor-pointer grid-cols-[28px_24px_minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background p-2 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/30 hover:bg-secondary/60 active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selectedId === item.id && "border-primary bg-secondary",
+                          draggingId === item.id && "border-primary bg-primary/10",
+                          getDropIndicatorClass(itemDropTarget, item.id),
+                          item.error?.code === "unsupported_file_type" && "border-destructive bg-destructive/5",
+                        )}
                       >
-                        <GripVertical aria-hidden="true" className="size-4" />
-                      </button>
-                      <div className="flex min-w-0 items-start gap-3 rounded-sm p-1 text-left">
-                        <button
-                          aria-label={`Open ${item.name}`}
-                          className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onSelect(item.id);
-                          }}
+                        <input
+                          aria-label={`Select ${item.name}`}
+                          checked={isChecked}
+                          className="size-4 cursor-pointer justify-self-center rounded-sm border border-input accent-primary"
+                          type="checkbox"
+                          onChange={() => onToggleChecked(item.id)}
+                          onClick={(event) => event.stopPropagation()}
                           onPointerDown={(event) => event.stopPropagation()}
+                        />
+                        <button
+                          aria-label={`Reorder ${item.name}`}
+                          className={cn(DRAG_HANDLE_HIT_AREA, "size-6 hover:bg-secondary")}
+                          type="button"
+                          onPointerDown={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setDraggingId(item.id);
+                            event.currentTarget.setPointerCapture?.(event.pointerId);
+                          }}
+                          onPointerMove={(event) => {
+                            if (draggingId === item.id) {
+                              handleItemDragMove(event, item.id);
+                            }
+                          }}
+                          onPointerUp={(event) => {
+                            event.stopPropagation();
+                            commitItemDrag(item.id);
+                          }}
+                          onPointerCancel={cancelItemDrag}
+                          onLostPointerCapture={cancelItemDrag}
                         >
-                          <MediaThumbnail item={item} />
+                          <GripVertical aria-hidden="true" className="size-4" />
                         </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-2">
-                            {editingId === item.id ? (
-                              <input
-                                aria-label={`Rename ${item.name}`}
-                                autoFocus
-                                className="h-7 min-w-0 flex-1 rounded-sm border border-primary bg-background px-2 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                value={editingName}
-                                onBlur={() => commitRename(item)}
-                                onChange={(event) => setEditingName(event.target.value)}
-                                onClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => {
-                                  event.stopPropagation();
+                        <div className="flex min-w-0 items-start gap-3 rounded-sm p-1 text-left">
+                          <button
+                            aria-label={`Open ${item.name}`}
+                            className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onSelect(item.id);
+                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                          >
+                            <MediaThumbnail item={item} />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 items-center gap-2">
+                              {editingId === item.id ? (
+                                <input
+                                  aria-label={`Rename ${item.name}`}
+                                  autoFocus
+                                  className="h-7 min-w-0 flex-1 rounded-sm border border-primary bg-background px-2 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  value={editingName}
+                                  onBlur={() => commitRename(item)}
+                                  onChange={(event) => setEditingName(event.target.value)}
+                                  onClick={(event) => event.stopPropagation()}
+                                  onKeyDown={(event) => {
+                                    event.stopPropagation();
 
-                                  if (event.key === "Enter") {
-                                    commitRename(item);
-                                  }
+                                    if (event.key === "Enter") {
+                                      commitRename(item);
+                                    }
 
-                                  if (event.key === "Escape") {
-                                    cancelRename();
-                                  }
-                                }}
-                                onPointerDown={(event) => event.stopPropagation()}
-                              />
-                            ) : (
-                              <button
-                                aria-label={`Edit filename ${item.name}`}
-                                className="min-w-0 truncate rounded-sm text-left text-sm font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  startRename(item);
-                                }}
-                                onPointerDown={(event) => event.stopPropagation()}
-                              >
-                                {item.name}
-                              </button>
-                            )}
-                          </div>
-                          <div className="mt-1 flex min-w-0 items-center gap-2">
-                            <p className="font-brand-mono shrink-0 text-xs text-muted-foreground">{formatBytes(item.size)}</p>
-                            <MimePill item={item} />
-                          </div>
-                          {relativePath ? (
-                            <p className="font-brand-mono mt-1 truncate text-[11px] text-muted-foreground">{relativePath}</p>
-                          ) : null}
-                          <div className="mt-2 flex items-center gap-2">
-                            <Progress value={item.progress} />
-                            <span className="font-brand-mono w-9 shrink-0 text-right text-[11px] text-muted-foreground">
-                              {item.progress}%
-                            </span>
+                                    if (event.key === "Escape") {
+                                      cancelRename();
+                                    }
+                                  }}
+                                  onPointerDown={(event) => event.stopPropagation()}
+                                />
+                              ) : (
+                                <button
+                                  aria-label={`Edit filename ${item.name}`}
+                                  className="min-w-0 truncate rounded-sm text-left text-sm font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    startRename(item);
+                                  }}
+                                  onPointerDown={(event) => event.stopPropagation()}
+                                >
+                                  {item.name}
+                                </button>
+                              )}
+                            </div>
+                            <div className="mt-1 flex min-w-0 items-center gap-2">
+                              <p className="font-brand-mono shrink-0 text-xs text-muted-foreground">{formatBytes(item.size)}</p>
+                              <MimePill item={item} />
+                            </div>
+                            {relativePath ? (
+                              <p className="font-brand-mono mt-1 truncate text-[11px] text-muted-foreground">{relativePath}</p>
+                            ) : null}
+                            <div className="mt-2 flex items-center gap-2">
+                              <Progress value={item.progress} />
+                              <span className="font-brand-mono w-9 shrink-0 text-right text-[11px] text-muted-foreground">
+                                {item.progress}%
+                              </span>
+                            </div>
                           </div>
                         </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {/*
+                            * 호버 색은 버튼 기본 transition(color 150ms)을 타고 서서히 물듭니다.
+                            * 비활성 다운로드는 disabled:pointer-events-none 때문에 호버 자체가 안 걸립니다.
+                            */}
+                          <Button
+                            aria-label={`Download ${item.name}`}
+                            className="hover:text-link"
+                            disabled={!canDownload}
+                            size="icon"
+                            variant="ghost"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onDownload(item.id);
+                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                          >
+                            <Download data-icon="inline-start" />
+                          </Button>
+                          <Button
+                            aria-label={`Remove ${item.name}`}
+                            className="hover:text-destructive"
+                            size="icon"
+                            variant="ghost"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onRemove(item.id);
+                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                          >
+                            <Trash2 data-icon="inline-start" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {/*
-                          * 호버 색은 버튼 기본 transition(color 150ms)을 타고 서서히 물듭니다.
-                          * 비활성 다운로드는 disabled:pointer-events-none 때문에 호버 자체가 안 걸립니다.
-                          */}
-                        <Button
-                          aria-label={`Download ${item.name}`}
-                          className="hover:text-link"
-                          disabled={!canDownload}
-                          size="icon"
-                          variant="ghost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onDownload(item.id);
-                          }}
-                          onPointerDown={(event) => event.stopPropagation()}
-                        >
-                          <Download data-icon="inline-start" />
-                        </Button>
-                        <Button
-                          aria-label={`Remove ${item.name}`}
-                          className="hover:text-destructive"
-                          size="icon"
-                          variant="ghost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onRemove(item.id);
-                          }}
-                          onPointerDown={(event) => event.stopPropagation()}
-                        >
-                          <Trash2 data-icon="inline-start" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </SubfolderSection>
+              );
+            })}
           </section>
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * 하위 폴더 깊이별 들여쓰기. 큐가 좁아 행이 눌리므로 3단계부터는 더 밀지 않습니다.
+ * 모바일은 행을 밀면 파일명이 잘리고 버튼과 겹쳐, 소제목만 들여쓰고 행은 원래 폭을 지킵니다.
+ */
+const SUBFOLDER_INDENT_CLASSES = [
+  { section: "sm:ml-4", header: "ml-3 sm:ml-0" },
+  { section: "sm:ml-8", header: "ml-6 sm:ml-0" },
+  { section: "sm:ml-12", header: "ml-9 sm:ml-0" },
+];
+
+/**
+ * 최상위 그룹 안의 하위 폴더 한 구역. 소제목으로 그 폴더의 파일만 체크하거나 접습니다.
+ * `label`이 비어 있으면(최상위 폴더 바로 아래 파일·개별 파일) 소제목 없이 행만 그립니다.
+ */
+function SubfolderSection({
+  label,
+  sectionKey,
+  items,
+  checkedIds,
+  isCollapsed,
+  children,
+  onToggleChecked,
+  onToggleCollapsed,
+}: {
+  /** 최상위 폴더부터의 경로. 예: `dev/dev2` */
+  label: string;
+  sectionKey: string;
+  /** 안쪽 폴더까지 포함한 항목. 개수와 체크 범위에 씁니다. */
+  items: UploadedMedia[];
+  checkedIds: Set<string>;
+  isCollapsed: boolean;
+  children: ReactNode;
+  onToggleChecked: (id: string) => void;
+  onToggleCollapsed: () => void;
+}) {
+  if (!label) {
+    return isCollapsed ? null : children;
+  }
+
+  const depth = label.split("/").length - 1;
+  const indent = SUBFOLDER_INDENT_CLASSES[Math.min(depth, SUBFOLDER_INDENT_CLASSES.length) - 1];
+  const Chevron = isCollapsed ? ChevronRight : ChevronDown;
+
+  return (
+    <div
+      aria-label={label}
+      className={cn("flex flex-col gap-2 border-foreground/25 sm:border-l sm:pl-2", indent.section)}
+      role="group"
+    >
+      <div
+        className={cn(
+          "flex min-h-9 items-center gap-2 rounded-sm border border-border bg-secondary/30 px-2",
+          indent.header,
+        )}
+      >
+        <FolderCheckbox
+          groupKey={sectionKey}
+          isChecked={isGroupFullyChecked(items, checkedIds)}
+          isMixed={isGroupPartiallyChecked(items, checkedIds)}
+          label={label}
+          target="subfolder"
+          onToggle={() => toggleGroupChecked(items, checkedIds, onToggleChecked)}
+        />
+        <button
+          aria-expanded={!isCollapsed}
+          aria-label={`${isCollapsed ? "Expand" : "Collapse"} subfolder ${label}`}
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          type="button"
+          onClick={onToggleCollapsed}
+        >
+          <Chevron aria-hidden="true" className="size-4 shrink-0" />
+          <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {/* 경로는 끝부분이 폴더 이름이라 말줄임하지 않고 줄을 바꿉니다. */}
+          <span className="min-w-0 break-all text-xs font-medium">{label}</span>
+        </button>
+        <Badge className="shrink-0" variant="secondary">
+          {items.length}개 항목
+        </Badge>
+      </div>
+      {isCollapsed ? null : children}
+    </div>
+  );
+}
+
+/**
+ * 접힌 폴더와 접힌 방식. 목록에 없으면 펼쳐진 폴더입니다.
+ * - `all`: 폴더 하나를 접은 상태. 안쪽 폴더까지 숨깁니다.
+ * - `files`: 전체 접기 상태. 구조를 한눈에 보도록 안쪽 폴더 이름은 남깁니다.
+ */
+type CollapsedFolders = Map<string, "all" | "files">;
+
+function getFolderKey(groupKey: string, path: string) {
+  return path ? `${groupKey}/${path}` : groupKey;
+}
+
+/** 바깥 폴더 중 하나라도 안쪽까지 접혀 있으면 이 폴더는 이름도 보이지 않아야 합니다. */
+function isInsideCollapsedFolder(collapsedFolders: CollapsedFolders, groupKey: string, path: string) {
+  const names = path.split("/");
+
+  return names.some((_, index) => collapsedFolders.get(getFolderKey(groupKey, names.slice(0, index).join("/"))) === "all");
+}
+
+/** 하위 폴더는 파일의 실제 경로라 다른 하위 폴더로는 옮겨지지 않습니다. 놓을 수 없는 자리를 걸러냅니다. */
+function isInOtherSubfolder(items: UploadedMedia[], sourceId: string, targetId: string) {
+  const source = items.find((item) => item.id === sourceId);
+  const target = items.find((item) => item.id === targetId);
+
+  return (
+    source !== undefined &&
+    target !== undefined &&
+    getMediaFolderKey(source.file) === getMediaFolderKey(target.file) &&
+    getMediaSubfolderPath(source.file) !== getMediaSubfolderPath(target.file)
   );
 }
 
@@ -727,7 +861,7 @@ function FolderCheckbox({
   isChecked: boolean;
   isMixed: boolean;
   label: string;
-  target: "folder" | "group";
+  target: "folder" | "group" | "subfolder";
   onToggle: () => void;
 }) {
   const state = isMixed ? "mixed" : isChecked ? "checked" : "unchecked";

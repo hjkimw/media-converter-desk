@@ -61,6 +61,61 @@ export function groupMediaByFolder<T extends { file: File }>(items: T[]) {
   return groups;
 }
 
+/** 최상위 폴더를 뺀 하위 폴더 경로. 최상위 폴더 바로 아래 파일이나 개별 파일이면 빈 문자열입니다. */
+export function getMediaSubfolderPath(file: File) {
+  return (getFileRelativePath(file) ?? "").split(/[\\/]/).filter(Boolean).slice(1, -1).join("/");
+}
+
+export type MediaSubfolder<T> = {
+  /** 최상위 폴더를 뺀 경로. 최상위 폴더 바로 아래 파일 묶음은 빈 문자열입니다. */
+  path: string;
+  /** 이 폴더 바로 아래의 항목. */
+  items: T[];
+  /** 안쪽 폴더의 항목까지 포함한 전체. */
+  allItems: T[];
+};
+
+/**
+ * 한 그룹의 항목을 하위 폴더별로 나눕니다. 파일 없이 폴더만 든 중간 폴더도 포함합니다.
+ *
+ * 추가된 순서가 아니라 이름순으로 두어, 파일을 끌어 옮겨도 폴더 자리가 바뀌지 않게 합니다.
+ * 경로가 빈 문자열인 바로 아래 파일은 항상 맨 앞이라 앞선 하위 폴더 소속으로 보이지 않습니다.
+ */
+export function groupItemsBySubfolder<T extends { file: File }>(items: T[]) {
+  const subfolders = new Map<string, MediaSubfolder<T>>();
+  const getSubfolder = (path: string) => {
+    const subfolder = subfolders.get(path) ?? { path, items: [], allItems: [] };
+
+    subfolders.set(path, subfolder);
+
+    return subfolder;
+  };
+
+  items.forEach((item) => {
+    const path = getMediaSubfolderPath(item.file);
+    const names = path.split("/");
+
+    getSubfolder(path).items.push(item);
+    names.forEach((_, index) => getSubfolder(names.slice(0, index + 1).join("/")).allItems.push(item));
+  });
+
+  return [...subfolders.values()].sort((a, b) => compareFolderPaths(a.path, b.path));
+}
+
+/** 경로를 통째로 비교하면 `a`와 `a/c` 사이에 `a-b`가 끼어들어, 폴더 이름 단위로 비교합니다. */
+function compareFolderPaths(a: string, b: string) {
+  const aNames = a.split("/");
+  const bNames = b.split("/");
+  const index = aNames.findIndex((name, position) => name !== bNames[position]);
+
+  if (index === -1 || bNames[index] === undefined) {
+    return aNames.length - bNames.length;
+  }
+
+  // `01`과 `1`처럼 숫자로 같은 이름은 localeCompare가 0이라, 안쪽 폴더가 섞이지 않게 순서를 확정합니다.
+  return aNames[index].localeCompare(bNames[index], "ko", { numeric: true }) || (aNames[index] < bNames[index] ? -1 : 1);
+}
+
 export function markFolderSelectionFiles(files: File[]) {
   const folderGroups = new Map<string, File[]>();
 

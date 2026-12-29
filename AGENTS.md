@@ -33,7 +33,7 @@ Run `features/media/media-workspace.test.tsx` as a whole file. Some of its tests
 - `stores/media-store.ts` (Zustand) holds the items, the conversion options and the naming templates. Options are global per media type, not per item.
 - `selectedId` (store) is the item being previewed. `checkedIds` (local state in `MediaWorkspace`) is the set to convert or download. They are independent.
 - The store revokes object URLs in `removeItem`, `clearItems` and `setResult`. Remove items only through those actions, or URLs leak.
-- Folder grouping lives in non-enumerable properties defined on the `File` object (`lib/media/folders.ts`). Copying a `File` loses its group.
+- Folder grouping lives in non-enumerable properties defined on the `File` object (`lib/media/folders.ts`). Copying a `File` loses its group. Subfolder sections inside a group come from the relative path (`groupItemsBySubfolder`), sorted by name.
 
 `types/media.ts` is the shared domain model; defaults, supported formats and limits are in `constants/media.ts`. Pure logic goes in `lib/`, and `features/*` panels other than `MediaWorkspace` take props rather than reading the store.
 

@@ -1101,3 +1101,155 @@ describe("BatchFileList - 선택·삭제 액션 배치", () => {
     expect(screen.queryByRole("button", { name: "전체 선택" })).not.toBeInTheDocument();
   });
 });
+
+describe("BatchFileList - 하위 폴더 소제목", () => {
+  const nestedItems = [
+    createItem("a", "a.png", 0, false, "Trip/Day1/a.png"),
+    createItem("b", "b.png", 0, false, "Trip/Day1/b.png"),
+    createItem("c", "c.png", 0, false, "Trip/Day2/Night/c.png"),
+    createItem("cover", "cover.png", 0, false, "Trip/cover.png"),
+  ];
+
+  function renderList(items: UploadedMedia[], checkedIds: string[] = []) {
+    const onToggleChecked = vi.fn();
+    const onReorder = vi.fn();
+
+    render(
+      <BatchFileList
+        items={items}
+        checkedIds={new Set(checkedIds)}
+        onSelect={vi.fn()}
+        onToggleChecked={onToggleChecked}
+        onToggleAll={vi.fn()}
+        onReorder={onReorder}
+        onDownload={vi.fn()}
+        onRemove={vi.fn()}
+        onRemoveFolder={vi.fn()}
+      />,
+    );
+
+    return { onReorder, onToggleChecked };
+  }
+
+  const visibleFolders = () => screen.queryAllByRole("group").map((folder) => folder.getAttribute("aria-label"));
+  const visibleRows = () => screen.queryAllByRole("listitem").map((row) => row.id.replace("media-row-", ""));
+
+  it("하위 폴더가 있을 때 최상위 폴더부터의 경로로 소제목을 보여야 한다", () => {
+    renderList(nestedItems);
+
+    expect(screen.getAllByRole("button", { name: /^Delete folder/ })).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Trip/Day1" })).toHaveTextContent("2개 항목");
+    expect(screen.getByText("Trip/Day1")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Trip/Day2" })).toHaveTextContent("1개 항목");
+    expect(screen.getByRole("group", { name: "Trip/Day2/Night" })).toHaveTextContent("1개 항목");
+    expect(visibleRows()).toEqual(["cover", "a", "b", "c"]);
+  });
+
+  it("폴더가 깊을수록 더 들여쓰되 3단계부터는 더 밀지 않아야 한다", () => {
+    renderList([
+      createItem("a", "a.png", 0, false, "dev/dev2/a.png"),
+      createItem("b", "b.png", 0, false, "dev/dev2/dev3/b.png"),
+      createItem("c", "c.png", 0, false, "dev/dev2/dev3/dev4/c.png"),
+      createItem("d", "d.png", 0, false, "dev/dev2/dev3/dev4/dev5/d.png"),
+    ]);
+
+    expect(screen.getByRole("group", { name: "dev/dev2" })).toHaveClass("sm:ml-4");
+    expect(screen.getByRole("group", { name: "dev/dev2/dev3" })).toHaveClass("sm:ml-8");
+    expect(screen.getByRole("group", { name: "dev/dev2/dev3/dev4" })).toHaveClass("sm:ml-12");
+    expect(screen.getByRole("group", { name: "dev/dev2/dev3/dev4/dev5" })).toHaveClass("sm:ml-12");
+  });
+
+  it("소제목을 접으면 그 하위 폴더의 파일만 숨겨야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse subfolder Trip/Day1" }));
+
+    expect(visibleRows()).toEqual(["cover", "c"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand subfolder Trip/Day1" }));
+    expect(visibleRows()).toEqual(["cover", "a", "b", "c"]);
+  });
+
+  it("하위 폴더를 접으면 안쪽 폴더까지 함께 숨겨야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse subfolder Trip/Day2" }));
+
+    expect(visibleFolders()).toEqual(["Trip/Day1", "Trip/Day2"]);
+    expect(visibleRows()).toEqual(["cover", "a", "b"]);
+  });
+
+  it("최상위 폴더를 접으면 하위 폴더까지 모두 숨겨야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse folder Trip" }));
+
+    expect(visibleFolders()).toEqual([]);
+    expect(visibleRows()).toEqual([]);
+  });
+
+  it("전체 접기를 누르면 파일만 숨기고 폴더 구조는 남겨야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
+
+    expect(visibleFolders()).toEqual(["Trip/Day1", "Trip/Day2", "Trip/Day2/Night"]);
+    expect(visibleRows()).toEqual([]);
+  });
+
+  it("전체 접기 뒤 폴더 하나를 펼치면 그 폴더의 파일만 보여야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand subfolder Trip/Day1" }));
+    expect(visibleRows()).toEqual(["a", "b"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand folder Trip" }));
+    expect(visibleRows()).toEqual(["cover", "a", "b"]);
+  });
+
+  it("소제목 체크박스를 누르면 안쪽 폴더의 파일까지 체크해야 한다", () => {
+    const { onToggleChecked } = renderList([...nestedItems, createItem("d", "d.png", 0, false, "Trip/Day2/d.png")]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select subfolder Trip/Day2" }));
+    expect(onToggleChecked.mock.calls.flat().sort()).toEqual(["c", "d"]);
+  });
+
+  it("소제목 체크박스를 누르면 그 하위 폴더의 파일만 체크해야 한다", () => {
+    const { onToggleChecked } = renderList(nestedItems, ["a"]);
+    const checkbox = screen.getByRole("checkbox", { name: "Select subfolder Trip/Day1" });
+
+    expect(checkbox).toHaveAttribute("aria-checked", "mixed");
+    fireEvent.click(checkbox);
+    expect(onToggleChecked.mock.calls).toEqual([["b"]]);
+  });
+
+  it("전체 접기 후 전체 펼치기를 하면 접어 둔 하위 폴더도 펼쳐야 한다", () => {
+    renderList(nestedItems);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse subfolder Trip/Day1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
+    expect(visibleRows()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand all groups" }));
+    expect(visibleRows()).toEqual(["cover", "a", "b", "c"]);
+  });
+
+  it("같은 하위 폴더 안에서만 파일을 끌어 옮길 수 있어야 한다", () => {
+    const { onReorder } = renderList(nestedItems);
+    const handle = screen.getByLabelText("Reorder a.png");
+    const dragOver = (rowId: string) => {
+      mockElementDragTarget(screen.getByTestId(rowId), { top: 100, height: 40 });
+      fireEvent.pointerDown(handle, { pointerId: 1 });
+      firePointerMove(handle, { clientX: 20, clientY: 132 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+    };
+
+    dragOver("media-row-c");
+    expect(onReorder).not.toHaveBeenCalled();
+
+    dragOver("media-row-b");
+    expect(onReorder).toHaveBeenCalledWith("a", "b", "after");
+  });
+
+  it("하위 폴더가 없을 때 소제목을 그리지 않아야 한다", () => {
+    renderList([createItem("a", "a.png", 0, false, "Trip/a.png"), createItem("loose", "loose.png")]);
+
+    expect(screen.queryByRole("button", { name: /subfolder/ })).not.toBeInTheDocument();
+    expect(visibleRows()).toEqual(["a", "loose"]);
+  });
+});

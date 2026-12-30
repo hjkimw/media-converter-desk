@@ -22,12 +22,13 @@ import {
   ArrowRightIcon,
   CloseIcon,
   ErrorCircleIcon,
+  GitHubIcon,
   HelpIcon,
   ImageIcon,
   SettingsIcon,
   VideoIcon,
 } from "@/components/ui/icons";
-import { PROJECT_NAME } from "@/constants/project";
+import { PROJECT_AUTHOR, PROJECT_AUTHOR_URL, PROJECT_NAME } from "@/constants/project";
 import { DownloadPanel } from "@/features/download/download-panel";
 import { ImageSettingsPanel } from "@/features/image/image-settings-panel";
 import { ArchiveNameField, ArchiveNamingPanel } from "@/features/media/archive-naming-panel";
@@ -86,6 +87,27 @@ type UploadErrorItem = {
   fileName: string;
   error: ApiError;
 };
+
+/** 담아 둔 목록을 떠나지 않도록 새 탭으로 엽니다. */
+const AUTHOR_LINK_PROPS = {
+  "aria-label": `@${PROJECT_AUTHOR} GitHub 프로필 새 탭에서 열기`,
+  href: PROJECT_AUTHOR_URL,
+  rel: "noopener noreferrer",
+  target: "_blank",
+};
+
+function AuthorLabel({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1.5 text-[13px] font-semibold leading-5 text-muted-foreground transition-colors group-hover:text-ink",
+        className,
+      )}
+    >
+      <GitHubIcon className="size-4 shrink-0" />@{PROJECT_AUTHOR}
+    </span>
+  );
+}
 
 export function MediaWorkspace() {
   const [uploadErrors, setUploadErrors] = useState<UploadErrorItem[]>([]);
@@ -492,9 +514,17 @@ export function MediaWorkspace() {
     <main className="flex min-h-[100svh] flex-col md:h-[100dvh] md:min-h-[600px]">
       <header className="safe-x mx-auto flex h-16 w-full max-w-[1760px] shrink-0 items-center gap-3">
         <BrandMark className="size-9 shrink-0 max-sm:hidden" />
-        <div className="min-w-0 flex-1">
+        {/* 작업자는 부제가 보이는 너비에서는 제목 옆에, 그보다 좁으면 부제 자리에, 고양이가 바깥 여백으로 나가는 너비부터는 고양이 아래에 둡니다. */}
+        <div className="min-w-0 flex-1 lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-x-3">
           <h1 className="truncate text-base font-bold leading-6 text-ink max-[359px]:text-sm sm:text-lg sm:leading-7">{PROJECT_NAME}</h1>
-          <p className="truncate text-sm leading-5 text-muted-foreground max-lg:hidden">
+          <a
+            {...AUTHOR_LINK_PROPS}
+            // 보이는 크기는 한 줄에 맞추고, 누를 수 있는 영역만 44px로 넓힙니다.
+            className="group relative block w-fit rounded-xs after:absolute after:-inset-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring min-[2048px]:hidden"
+          >
+            <AuthorLabel />
+          </a>
+          <p className="truncate text-sm leading-5 text-muted-foreground max-lg:hidden lg:col-span-2">
             이미지 용량은 가볍게 줄이고, 포맷은 원하는 대로 바꾸세요.
           </p>
         </div>
@@ -713,17 +743,17 @@ export function MediaWorkspace() {
           />
           {selectedItem ? <ZoomMarginHint /> : null}
           {selectedItem?.type === "video" ? null : <QualityGuideBanner selectedFormat={imageOptions.outputFormat} />}
-          {/* 구석에 고정하면 다운로드 버튼을 가리므로 실행 바 위에 앉히고, 바깥 여백이 생기는 너비부터 화면 구석에 둡니다.
+          {/* 구석에 고정하면 다운로드 버튼을 가리므로 실행 바 위에 앉히고, 바깥 여백이 생기는 너비부터 그 여백의 아래에 둡니다.
+              앞은 추천 품질 배너의 가운데(패널 끝 864px + 간격 10px + 배너 절반 144px), 뒤는 배너를 펼치지 못하는 좁은 여백의 가운데입니다.
               창이 낮으면 정보 표가 스크롤되면서 고양이 뒤로 지나가므로 숨깁니다. */}
-          <button
-            aria-label="고양이에게 사용법 물어보기"
-            className="group absolute -bottom-3 right-2 w-12 rounded-md transition-[scale] duration-150 ease-soft active:scale-[0.97] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-md:hidden lg:w-[60px] xl:right-5 xl:w-[76px] max-[2048px]:[@media(max-height:679px)]:hidden min-[2048px]:fixed min-[2048px]:bottom-4"
-            title="고양이에게 사용법 물어보기"
-            type="button"
-            onClick={() => setGuideOpen(true)}
+          <a
+            {...AUTHOR_LINK_PROPS}
+            className="group absolute -bottom-3 right-2 flex flex-col items-center gap-2 rounded-md transition-[scale] duration-150 ease-soft active:scale-[0.97] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-md:hidden xl:right-5 max-[2048px]:[@media(max-height:679px)]:hidden min-[2048px]:fixed min-[2048px]:bottom-4 min-[2048px]:left-[min(50%+1018px,75%+432px)] min-[2048px]:right-auto! min-[2048px]:-translate-x-1/2"
+            title={AUTHOR_LINK_PROPS["aria-label"]}
           >
-            <CatGraphic />
-          </button>
+            <CatGraphic className="w-12 lg:w-[60px] xl:w-[76px]" />
+            <AuthorLabel className="hidden min-[2048px]:flex" />
+          </a>
         </section>
 
         <DownloadPanel

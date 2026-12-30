@@ -4,7 +4,7 @@
 /* 새로고침한 목록을 되살리는 동안. `<head>`의 RESTORE_INIT_SCRIPT가 켜고 useSavedSession이 끕니다. */
 @custom-variant restoring (&:is(html[data-restoring] *));
 /* 내용의 최대 너비(1760px) 바깥 여백에 추천 품질 배너를 펼쳐 둘 수 있는 화면. 더 낮으면 구석의 고양이와 겹칩니다. */
-@custom-variant wide-margin (@media (min-width: 2360px) and (min-height: 740px));
+@custom-variant wide-margin (@media (min-width: 2360px) and (min-height: 768px));
 
 /* 숫자로 등록해야 슬롯 위치가 중간값을 거쳐 구릅니다. */
 @property --slot {

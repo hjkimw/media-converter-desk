@@ -644,6 +644,22 @@ describe("MediaWorkspace - 미지원 파일 집계", () => {
   });
 });
 
+describe("MediaWorkspace - 작업자 링크", () => {
+  it("담아 둔 목록을 떠나지 않도록 작업자의 GitHub를 새 탭으로 열어야 한다", () => {
+    render(<MediaWorkspace />);
+    // 제목 옆 링크와 고양이입니다. 고양이는 전에 사용법을 여는 버튼이었습니다.
+    const links = screen.getAllByRole("link", { name: /^@hjkimw/ });
+
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "https://github.com/hjkimw");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    expect(screen.queryByRole("button", { name: /고양이/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("MediaWorkspace - 선택 삭제", () => {
   beforeEach(() => {
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
@@ -752,16 +768,6 @@ describe("MediaWorkspace - 최초 접속 안내", () => {
     render(<MediaWorkspace />);
 
     await waitFor(() => expect(screen.queryByTestId("onboarding-guide")).not.toBeInTheDocument());
-  });
-
-  it("고양이를 누르면 사용법 안내가 열려야 한다", async () => {
-    document.cookie = buildOnboardingCookie();
-
-    render(<MediaWorkspace />);
-
-    fireEvent.click(screen.getByRole("button", { name: "고양이에게 사용법 물어보기" }));
-
-    expect(await screen.findByRole("dialog", { name: /사용법/ })).toBeInTheDocument();
   });
 
   it("헤더의 사용법 버튼으로 안내를 다시 열 수 있어야 한다", async () => {

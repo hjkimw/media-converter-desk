@@ -20,6 +20,7 @@ import {
   MinusIcon,
   PencilIcon,
   PlayIcon,
+  RemoveAllIcon,
   SelectAllIcon,
   SelectNoneIcon,
   TrashIcon,
@@ -55,6 +56,8 @@ type BatchFileListProps = {
   onToggleAll: (checked: boolean) => void;
   /** 체크된 항목 일괄 삭제. 선택 액션 옆에 함께 놓습니다. */
   onRemoveChecked?: () => void;
+  /** 체크와 상관없이 목록을 비웁니다. */
+  onRemoveAll?: () => void;
   onReorder: (sourceId: string, targetId: string, placement?: ReorderPlacement) => void;
   onReorderGroup?: (sourceGroupKey: string, targetGroupKey: string, placement?: ReorderPlacement) => void;
   onRename?: (id: string, name: string) => void;
@@ -77,6 +80,7 @@ export function BatchFileList({
   onToggleChecked,
   onToggleAll,
   onRemoveChecked,
+  onRemoveAll,
   onReorder,
   onReorderGroup,
   onRename,
@@ -121,9 +125,8 @@ export function BatchFileList({
 
   const selectedVisibleCount = items.filter((item) => checkedIds.has(item.id)).length;
   const allChecked = items.length > 0 && selectedVisibleCount === items.length;
-  const isCheckedItemBusy = items.some(
-    (item) => checkedIds.has(item.id) && (item.status === "pending" || item.status === "processing"),
-  );
+  const busyItems = items.filter((item) => item.status === "pending" || item.status === "processing");
+  const isCheckedItemBusy = busyItems.some((item) => checkedIds.has(item.id));
   const groups = groupMediaByFolder(items).map((group) => {
     const subfolders = groupItemsBySubfolder(group.items);
 
@@ -250,12 +253,41 @@ export function BatchFileList({
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 [container-type:inline-size] sm:px-5">
         <p
           aria-live="polite"
-          className="shrink-0 text-[15px] font-semibold text-body sm:text-base [@container_(max-width:290px)]:sr-only"
+          className={cn(
+            "shrink-0 text-[15px] font-semibold text-body sm:text-base",
+            shouldShowGroupHeaders ? "[@container_(max-width:362px)]:sr-only" : "[@container_(max-width:298px)]:sr-only",
+          )}
         >
           <span className="font-bold text-ink">{selectedVisibleCount}</span>개 선택
         </p>
-        {/* 목록이 좁으면 아이콘을, 더 좁으면 실행 바에도 있는 선택 개수를 빼서 세 버튼이 한 줄에 들어오게 합니다. */}
-        <div className="ml-auto flex items-center justify-end sm:gap-1 [@container_(max-width:380px)]:[&_svg]:hidden">
+        {/*
+          목록이 좁으면 아이콘을, 더 좁으면 실행 바에도 있는 선택 개수를 빼서 버튼이 한 줄에 들어오게 합니다.
+          폴더가 있으면 버튼이 하나 더 많아, 아이콘을 빼기 전에 여백부터 줄입니다.
+        */}
+        <div
+          className={cn(
+            "ml-auto flex items-center justify-end",
+            shouldShowGroupHeaders
+              ? [
+                  "[@container_(min-width:516px)]:gap-1 [@container_(max-width:515px)]:[&>button]:gap-1.5 [@container_(max-width:515px)]:[&>button]:px-1.5",
+                  "[@container_(max-width:466px)]:[&_svg]:hidden",
+                  "[@container_(max-width:272px)]:[&>button]:px-1! [@container_(max-width:272px)]:[&>button]:text-[13px]",
+                ]
+              : "sm:gap-1 [@container_(max-width:395px)]:[&_svg]:hidden",
+          )}
+        >
+          {onRemoveAll ? (
+            <Button
+              className="px-2 text-[hsl(var(--remove-all))] hover:bg-destructive-soft hover:text-destructive-deep"
+              disabled={busyItems.length > 0}
+              size="sm"
+              variant="ghost"
+              onClick={onRemoveAll}
+            >
+              <RemoveAllIcon />
+              전체 삭제
+            </Button>
+          ) : null}
           {shouldShowGroupHeaders ? (
             <Button className={GROUP_TOOL_CLASS} size="sm" variant="ghost" onClick={toggleAllGroups}>
               {areAllGroupsCollapsed ? <ExpandIcon /> : <CollapseIcon />}

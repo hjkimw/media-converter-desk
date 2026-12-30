@@ -93,6 +93,7 @@ export function MediaWorkspace() {
   const [leftPanelWidth, setLeftPanelWidth] = useState<number>();
   const [isInspectorOpen, setInspectorOpen] = useState(false);
   const [isRemoveCheckedConfirmOpen, setRemoveCheckedConfirmOpen] = useState(false);
+  const [isRemoveAllConfirmOpen, setRemoveAllConfirmOpen] = useState(false);
   const [folderKeyPendingRemoval, setFolderKeyPendingRemoval] = useState<string>();
   const [isGuideOpen, setGuideOpen] = useState(false);
   const [isPreviewOpen, setPreviewOpen] = useState(false);
@@ -109,6 +110,7 @@ export function MediaWorkspace() {
   const archiveName = useMediaStore((state) => state.archiveName);
   const addItems = useMediaStore((state) => state.addItems);
   const removeItem = useMediaStore((state) => state.removeItem);
+  const clearItems = useMediaStore((state) => state.clearItems);
   const updateItemName = useMediaStore((state) => state.updateItemName);
   const renameFolderGroup = useMediaStore((state) => state.renameFolderGroup);
   const reorderGroups = useMediaStore((state) => state.reorderGroups);
@@ -405,6 +407,13 @@ export function MediaWorkspace() {
     setRemoveCheckedConfirmOpen(false);
   }, [checkedIds, checkedItems, removeItem]);
 
+  const removeAllItems = useCallback(() => {
+    clearItems();
+    setCheckedIds(new Set());
+    setUploadErrors([]);
+    setRemoveAllConfirmOpen(false);
+  }, [clearItems]);
+
   const applyTemplateToCheckedResults = useCallback(() => {
     renameResults([...checkedIds]);
   }, [checkedIds, renameResults]);
@@ -631,6 +640,7 @@ export function MediaWorkspace() {
                 onReorder={reorderItems}
                 onSelect={openPreview}
                 onToggleAll={toggleAllChecked}
+                onRemoveAll={() => setRemoveAllConfirmOpen(true)}
                 onRemoveChecked={() => setRemoveCheckedConfirmOpen(true)}
                 onToggleChecked={toggleCheckedItem}
               />
@@ -765,6 +775,16 @@ export function MediaWorkspace() {
         title="선택한 항목을 삭제할까요?"
         onCancel={() => setRemoveCheckedConfirmOpen(false)}
         onConfirm={removeCheckedItems}
+      />
+
+      <ConfirmDialog
+        confirmLabel={`${items.length}개 삭제`}
+        description={`목록에 있는 ${items.length}개 항목과 변환 결과가 모두 사라집니다. 이 동작은 되돌릴 수 없습니다.`}
+        destructive
+        open={isRemoveAllConfirmOpen}
+        title="목록을 모두 삭제할까요?"
+        onCancel={() => setRemoveAllConfirmOpen(false)}
+        onConfirm={removeAllItems}
       />
 
       <OnboardingGuide open={isGuideOpen} onClose={() => setGuideOpen(false)} />

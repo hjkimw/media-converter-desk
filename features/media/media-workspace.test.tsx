@@ -688,10 +688,32 @@ describe("MediaWorkspace - 선택 삭제", () => {
     expect(useMediaStore.getState().items).toHaveLength(0);
   });
 
-  it("툴바에 전체 삭제가 없어야 한다", () => {
+  it("전체 삭제는 체크하지 않아도 확인을 거쳐 목록을 비워야 한다", () => {
+    render(<MediaWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: "전체 삭제" }));
+
+    expect(useMediaStore.getState().items).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "3개 삭제" }));
+
+    expect(useMediaStore.getState().items).toHaveLength(0);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("전체 삭제를 취소하면 목록을 그대로 두어야 한다", () => {
+    render(<MediaWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: "전체 삭제" }));
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+
+    expect(useMediaStore.getState().items).toHaveLength(3);
+  });
+
+  it("변환 중인 항목이 있으면 전체 삭제를 누를 수 없어야 한다", () => {
+    useMediaStore.setState(({ items }) => ({
+      items: items.map((item) => (item.id === "b" ? { ...item, status: "processing" as const } : item)),
+    }));
     render(<MediaWorkspace />);
 
-    expect(screen.queryByText("전체 삭제")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "전체 삭제" })).toBeDisabled();
   });
 
   it("미지원 파일을 삭제하면 업로드 오류 안내도 사라져야 한다", async () => {

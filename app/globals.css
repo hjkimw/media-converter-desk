@@ -54,6 +54,8 @@
     --warning: 36 91% 60%;
     --warning-soft: 34 45% 15%;
     --warning-deep: 38 92% 70%;
+    /* 목록을 통째로 비우는 버튼. 삭제로 읽히면서 옆의 선택 삭제(--destructive)와도 갈리는 주홍입니다. */
+    --remove-all: 14 95% 67%;
     --error-soft: 354 38% 18%;
     --error-deep: 356 100% 82%;
 
@@ -100,6 +102,7 @@
     --warning: 32 92% 42%;
     --warning-soft: 42 100% 91%;
     --warning-deep: 28 90% 30%;
+    --remove-all: 12 88% 45%;
     --error-soft: 354 85% 96%;
     --error-deep: 354 76% 38%;
 
